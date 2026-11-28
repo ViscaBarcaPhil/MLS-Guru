@@ -20,13 +20,15 @@ const addPlayer = addStats(new SlashCommandBuilder().setName("addplayer").setDes
   .addStringOption(o => o.setName("position").setDescription("Player position").setRequired(true).setMaxLength(20))
   .addIntegerOption(o => o.setName("rating").setDescription("Overall rating (60–99)").setRequired(true).setMinValue(60).setMaxValue(99))
   .addAttachmentOption(o => o.setName("image").setDescription("Upload the player photo for their custom card").setRequired(true))
-  .addStringOption(o => o.setName("rarity").setDescription("Card rarity").setRequired(true).addChoices(...rarityChoices)));
+  .addStringOption(o => o.setName("rarity").setDescription("Card rarity").setRequired(true).addChoices(...rarityChoices))
+  .addStringOption(o => o.setName("card_design").setDescription("Choose an uploaded card design").setAutocomplete(true)));
 const editPlayer = addStats(new SlashCommandBuilder().setName("editplayer").setDescription("Admin: edit a player's card and stats.")
   .addIntegerOption(o => o.setName("player_id").setDescription("Player ID").setRequired(true).setMinValue(1))
   .addIntegerOption(o => o.setName("rating").setDescription("New rating (60–99)").setMinValue(60).setMaxValue(99))
   .addStringOption(o => o.setName("rarity").setDescription("New rarity").addChoices(...rarityChoices))
   .addStringOption(o => o.setName("club").setDescription("New club").setMaxLength(40))
-  .addStringOption(o => o.setName("position").setDescription("New position").setMaxLength(20)));
+  .addStringOption(o => o.setName("position").setDescription("New position").setMaxLength(20))
+  .addStringOption(o => o.setName("card_design").setDescription("Choose an uploaded card design").setAutocomplete(true)));
 const commands = [
   new SlashCommandBuilder().setName("daily").setDescription("Claim 200 coins and one free Normal pack credit."),
   new SlashCommandBuilder().setName("work").setDescription("Earn 50–150 coins (1-hour cooldown)."),
@@ -49,6 +51,10 @@ const commands = [
   new SlashCommandBuilder().setName("setcardtemplate").setDescription("Admin: upload a custom card background/template.")
     .addStringOption(o => o.setName("rarity").setDescription("Which card rarity uses this template").setRequired(true).addChoices(...rarityChoices, { name: "All rarities", value: "all" }))
     .addAttachmentOption(o => o.setName("image").setDescription("Upload a blank card template image").setRequired(true)),
+  new SlashCommandBuilder().setName("addcard").setDescription("Admin: upload and save a reusable card design.")
+    .addStringOption(o => o.setName("name").setDescription("Name for this card design").setRequired(true).setMaxLength(40))
+    .addAttachmentOption(o => o.setName("image").setDescription("Upload the blank card design").setRequired(true)),
+  new SlashCommandBuilder().setName("carddesigns").setDescription("List uploaded card designs."),
   new SlashCommandBuilder().setName("removeplayer").setDescription("Admin: remove a player and all copies of their card.")
     .addIntegerOption(o => o.setName("player_id").setDescription("Player ID").setRequired(true).setMinValue(1))
 ].map(command => command.toJSON());
