@@ -270,6 +270,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const dri = interaction.options.getInteger("dri") ?? 0;
       const def = interaction.options.getInteger("def") ?? 0;
       const phy = interaction.options.getInteger("phy") ?? 0;
+      ensureUser(member.id);
       const result = statements.addPlayer.run(member.id, name, club, position, rating, rarity, image.url, pac, sho, pas, dri, def, phy, now);
       return interaction.reply(`✅ Added **${name}** — ${club} • ${position} • **${rating} OVR** (${rarity}) with their photo. Player ID: **#${result.lastInsertRowid}**.`);
     }
