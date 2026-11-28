@@ -18,6 +18,13 @@ db.exec(`
     work_at INTEGER NOT NULL DEFAULT 0
   );
 
+  CREATE TABLE IF NOT EXISTS card_designs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    image_url TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS consents (
     user_id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
@@ -32,6 +39,7 @@ db.exec(`
     position TEXT NOT NULL,
     rating INTEGER NOT NULL CHECK (rating BETWEEN 60 AND 99),
     rarity TEXT NOT NULL DEFAULT 'bronze',
+    card_design_id INTEGER REFERENCES card_designs(id) ON DELETE SET NULL,
     image_url TEXT,
     pac INTEGER NOT NULL DEFAULT 0,
     sho INTEGER NOT NULL DEFAULT 0,
@@ -63,6 +71,7 @@ db.exec(`
 `);
 
 const playerColumns = db.prepare("PRAGMA table_info(players)").all().map(column => column.name);
+if (!playerColumns.includes("card_design_id")) db.exec("ALTER TABLE players ADD COLUMN card_design_id INTEGER REFERENCES card_designs(id) ON DELETE SET NULL");
 if (!playerColumns.includes("image_url")) db.exec("ALTER TABLE players ADD COLUMN image_url TEXT");
 for (const stat of ["pac", "sho", "pas", "dri", "def", "phy"]) {
   if (!playerColumns.includes(stat)) db.exec(`ALTER TABLE players ADD COLUMN ${stat} INTEGER NOT NULL DEFAULT 0`);
@@ -85,6 +94,7 @@ if (playerForeignKeys.some(key => key.table === "consents")) {
         position TEXT NOT NULL,
         rating INTEGER NOT NULL CHECK (rating BETWEEN 60 AND 99),
         rarity TEXT NOT NULL DEFAULT 'bronze',
+        card_design_id INTEGER REFERENCES card_designs(id) ON DELETE SET NULL,
         image_url TEXT,
         pac INTEGER NOT NULL DEFAULT 0,
         sho INTEGER NOT NULL DEFAULT 0,
@@ -97,10 +107,10 @@ if (playerForeignKeys.some(key => key.table === "consents")) {
         FOREIGN KEY (discord_user_id) REFERENCES users(user_id) ON DELETE CASCADE
       );
       INSERT INTO players_new
-        (id, discord_user_id, name, club, position, rating, rarity, image_url,
+        (id, discord_user_id, name, club, position, rating, rarity, card_design_id, image_url,
          pac, sho, pas, dri, def, phy, active, created_at)
       SELECT
-        id, discord_user_id, name, club, position, rating, rarity, image_url,
+        id, discord_user_id, name, club, position, rating, rarity, card_design_id, image_url,
         pac, sho, pas, dri, def, phy, active, created_at
       FROM players;
       DROP TABLE players;
@@ -128,10 +138,14 @@ const statements = {
   getConsent: db.prepare("SELECT * FROM consents WHERE user_id = ?"),
   removeConsent: db.prepare("DELETE FROM consents WHERE user_id = ?"),
   setCardTemplate: db.prepare("INSERT INTO card_templates (rarity, image_url, updated_at) VALUES (?, ?, ?) ON CONFLICT(rarity) DO UPDATE SET image_url = excluded.image_url, updated_at = excluded.updated_at"),
+  addCardDesign: db.prepare("INSERT INTO card_designs (name, image_url, created_at) VALUES (?, ?, ?)"),
+  listCardDesigns: db.prepare("SELECT id, name, image_url FROM card_designs ORDER BY name COLLATE NOCASE"),
+  searchCardDesigns: db.prepare("SELECT id, name FROM card_designs WHERE name LIKE ? COLLATE NOCASE ORDER BY name COLLATE NOCASE LIMIT 25"),
+  getCardDesign: db.prepare("SELECT id, name, image_url FROM card_designs WHERE id = ?"),
   getCardTemplate: db.prepare("SELECT image_url FROM card_templates WHERE rarity = ?"),
-  addPlayer: db.prepare("INSERT INTO players (discord_user_id, name, club, position, rating, rarity, image_url, pac, sho, pas, dri, def, phy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+  addPlayer: db.prepare("INSERT INTO players (discord_user_id, name, club, position, rating, rarity, card_design_id, image_url, pac, sho, pas, dri, def, phy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
   getPlayer: db.prepare("SELECT * FROM players WHERE id = ? AND active = 1"),
-  updatePlayer: db.prepare("UPDATE players SET rating = COALESCE(?, rating), rarity = COALESCE(?, rarity), club = COALESCE(?, club), position = COALESCE(?, position), pac = COALESCE(?, pac), sho = COALESCE(?, sho), pas = COALESCE(?, pas), dri = COALESCE(?, dri), def = COALESCE(?, def), phy = COALESCE(?, phy) WHERE id = ? AND active = 1"),
+  updatePlayer: db.prepare("UPDATE players SET rating = COALESCE(?, rating), rarity = COALESCE(?, rarity), club = COALESCE(?, club), position = COALESCE(?, position), card_design_id = COALESCE(?, card_design_id), pac = COALESCE(?, pac), sho = COALESCE(?, sho), pas = COALESCE(?, pas), dri = COALESCE(?, dri), def = COALESCE(?, def), phy = COALESCE(?, phy) WHERE id = ? AND active = 1"),
   removePlayer: db.prepare("DELETE FROM players WHERE id = ?"),
   players: db.prepare("SELECT * FROM players WHERE active = 1 ORDER BY rating DESC"),
   addCard: db.prepare("INSERT INTO cards (owner_id, player_id, acquired_at) VALUES (?, ?, ?)"),
