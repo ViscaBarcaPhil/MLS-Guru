@@ -13,8 +13,8 @@ function addStats(command) {
     .addIntegerOption(o => o.setName("def").setDescription("Defending (DEF)").setMinValue(0).setMaxValue(99))
     .addIntegerOption(o => o.setName("phy").setDescription("Physicality (PHY)").setMinValue(0).setMaxValue(99));
 }
-const addPlayer = addStats(new SlashCommandBuilder().setName("addplayer").setDescription("Admin: add a consenting player card with photo and stats.")
-  .addUserOption(o => o.setName("user").setDescription("Discord member who used /consent").setRequired(true))
+const addPlayer = addStats(new SlashCommandBuilder().setName("addplayer").setDescription("Admin: add a player card with photo and stats.")
+  .addUserOption(o => o.setName("user").setDescription("Discord member receiving the player card").setRequired(true))
   .addStringOption(o => o.setName("name").setDescription("Player display name").setRequired(true).setMaxLength(40))
   .addStringOption(o => o.setName("club").setDescription("MLS league club").setRequired(true).setMaxLength(40))
   .addStringOption(o => o.setName("position").setDescription("Player position").setRequired(true).setMaxLength(20))
