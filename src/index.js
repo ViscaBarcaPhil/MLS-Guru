@@ -61,7 +61,8 @@ function drawCover(ctx, image, x, y, w, h) {
 async function renderPlayerCard(player, cardId, packType) {
   const W = 900, H = 1300;
   const canvas = createCanvas(W, H), ctx = canvas.getContext("2d");
-  const custom = db.prepare("SELECT image_url FROM card_templates WHERE rarity IN (?, 'all') ORDER BY CASE WHEN rarity = ? THEN 0 ELSE 1 END LIMIT 1").get(player.rarity, player.rarity);
+  const selectedDesign = player.card_design_id ? db.prepare("SELECT image_url FROM card_designs WHERE id = ?").get(player.card_design_id) : null;
+  const custom = selectedDesign || db.prepare("SELECT image_url FROM card_templates WHERE rarity IN (?, 'all') ORDER BY CASE WHEN rarity = ? THEN 0 ELSE 1 END LIMIT 1").get(player.rarity, player.rarity);
   if (custom?.image_url) {
     try {
       const response = await fetch(custom.image_url);
@@ -186,6 +187,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isAutocomplete()) {
+    if (["addplayer", "editplayer"].includes(interaction.commandName)) {
+      const focused = interaction.options.getFocused(true);
+      if (focused.name === "card_design") {
+        const matches = statements.searchCardDesigns.all(`%${focused.value}%`);
+        return interaction.respond(matches.map(item => ({ name: item.name.slice(0, 100), value: String(item.id) })));
+      }
+    }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const now = Math.floor(Date.now() / 1000);
   try {
@@ -243,7 +254,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const embed = new EmbedBuilder().setColor(0x171c2e).setTitle("🏆 MLS GURU COLLECTORS").setDescription(lines.join("\n"));
       return interaction.reply({ embeds: [embed] });
     }
-    if (["addcoins", "addplayer", "editplayer", "removeplayer", "setcardtemplate"].includes(command) && !isAdmin(interaction)) return adminDenied(interaction);
+    if (["addcoins", "addplayer", "editplayer", "removeplayer", "setcardtemplate", "addcard"].includes(command) && !isAdmin(interaction)) return adminDenied(interaction);
 
     if (command === "addcoins") {
       const target = interaction.options.getUser("user", true);
@@ -252,6 +263,23 @@ client.on(Events.InteractionCreate, async interaction => {
       statements.addCoins.run(amount, target.id);
       const balance = statements.getUser.get(target.id).coins;
       return interaction.reply({ content: `🪙 Added **${amount.toLocaleString()} coins** to <@${target.id}>. New balance: **${balance.toLocaleString()} coins**.`, ephemeral: true });
+    }
+    if (command === "addcard") {
+      const name = interaction.options.getString("name", true).trim();
+      const image = interaction.options.getAttachment("image", true);
+      if (!image.contentType?.startsWith("image/")) return interaction.reply({ content: "Please upload a PNG, JPG, or WEBP image.", ephemeral: true });
+      try {
+        const result = statements.addCardDesign.run(name, image.url, now);
+        return interaction.reply({ content: `✅ Saved card design **${name}** (ID #${result.lastInsertRowid}). You can now choose it in /addplayer or /editplayer.`, ephemeral: true });
+      } catch (error) {
+        if (String(error.message).includes("UNIQUE")) return interaction.reply({ content: "A card design with that name already exists. Use a different name.", ephemeral: true });
+        throw error;
+      }
+    }
+    if (command === "carddesigns") {
+      const designs = statements.listCardDesigns.all();
+      if (!designs.length) return interaction.reply({ content: "No saved card designs yet. An admin can upload one with /addcard.", ephemeral: true });
+      return interaction.reply({ content: "**Uploaded card designs**\n" + designs.map(item => `• **${item.name}** — ID #${item.id}`).join("\n"), ephemeral: true });
     }
     if (command === "addplayer") {
       const member = interaction.options.getUser("user", true);
@@ -263,6 +291,9 @@ client.on(Events.InteractionCreate, async interaction => {
       const rating = interaction.options.getInteger("rating", true);
       const rarity = interaction.options.getString("rarity", true);
       const image = interaction.options.getAttachment("image", true);
+      const selectedDesign = interaction.options.getString("card_design");
+      const designId = selectedDesign ? Number.parseInt(selectedDesign, 10) : null;
+      if (designId && !statements.getCardDesign.get(designId)) return interaction.reply({ content: "That card design no longer exists. Choose another one.", ephemeral: true });
       if (!image.contentType?.startsWith("image/")) return interaction.reply({ content: "Please upload an image file (PNG, JPG, or WEBP).", ephemeral: true });
       const pac = interaction.options.getInteger("pac") ?? 0;
       const sho = interaction.options.getInteger("sho") ?? 0;
@@ -271,7 +302,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const def = interaction.options.getInteger("def") ?? 0;
       const phy = interaction.options.getInteger("phy") ?? 0;
       ensureUser(member.id);
-      const result = statements.addPlayer.run(member.id, name, club, position, rating, rarity, image.url, pac, sho, pas, dri, def, phy, now);
+      const result = statements.addPlayer.run(member.id, name, club, position, rating, rarity, designId, image.url, pac, sho, pas, dri, def, phy, now);
       return interaction.reply(`✅ Added **${name}** — ${club} • ${position} • **${rating} OVR** (${rarity}) with their photo. Player ID: **#${result.lastInsertRowid}**.`);
     }
     if (command === "editplayer") {
@@ -282,6 +313,7 @@ client.on(Events.InteractionCreate, async interaction => {
         interaction.options.getString("rarity"),
         interaction.options.getString("club"),
         interaction.options.getString("position"),
+        interaction.options.getString("card_design") ? Number.parseInt(interaction.options.getString("card_design"), 10) : null,
         interaction.options.getInteger("pac"),
         interaction.options.getInteger("sho"),
         interaction.options.getInteger("pas"),
