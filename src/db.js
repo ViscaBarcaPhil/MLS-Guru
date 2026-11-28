@@ -41,7 +41,7 @@ db.exec(`
     phy INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL,
-    FOREIGN KEY (discord_user_id) REFERENCES consents(user_id) ON DELETE CASCADE
+    FOREIGN KEY (discord_user_id) REFERENCES users(user_id) ON DELETE CASCADE
   );
 
   CREATE TABLE IF NOT EXISTS cards (
@@ -66,6 +66,54 @@ const playerColumns = db.prepare("PRAGMA table_info(players)").all().map(column 
 if (!playerColumns.includes("image_url")) db.exec("ALTER TABLE players ADD COLUMN image_url TEXT");
 for (const stat of ["pac", "sho", "pas", "dri", "def", "phy"]) {
   if (!playerColumns.includes(stat)) db.exec(`ALTER TABLE players ADD COLUMN ${stat} INTEGER NOT NULL DEFAULT 0`);
+}
+
+
+const playerForeignKeys = db.prepare("PRAGMA foreign_key_list(players)").all();
+if (playerForeignKeys.some(key => key.table === "consents")) {
+  db.pragma("foreign_keys = OFF");
+  try {
+    db.exec(`
+      BEGIN;
+      INSERT OR IGNORE INTO users (user_id)
+        SELECT DISTINCT discord_user_id FROM players;
+      CREATE TABLE players_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        discord_user_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        club TEXT NOT NULL,
+        position TEXT NOT NULL,
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 60 AND 99),
+        rarity TEXT NOT NULL DEFAULT 'bronze',
+        image_url TEXT,
+        pac INTEGER NOT NULL DEFAULT 0,
+        sho INTEGER NOT NULL DEFAULT 0,
+        pas INTEGER NOT NULL DEFAULT 0,
+        dri INTEGER NOT NULL DEFAULT 0,
+        def INTEGER NOT NULL DEFAULT 0,
+        phy INTEGER NOT NULL DEFAULT 0,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (discord_user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      );
+      INSERT INTO players_new
+        (id, discord_user_id, name, club, position, rating, rarity, image_url,
+         pac, sho, pas, dri, def, phy, active, created_at)
+      SELECT
+        id, discord_user_id, name, club, position, rating, rarity, image_url,
+        pac, sho, pas, dri, def, phy, active, created_at
+      FROM players;
+      DROP TABLE players;
+      ALTER TABLE players_new RENAME TO players;
+      CREATE INDEX IF NOT EXISTS idx_players_active ON players(active);
+      COMMIT;
+    `);
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
 }
 
 const statements = {
