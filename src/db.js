@@ -94,6 +94,7 @@ if (playerForeignKeys.some(key => key.table === "consents")) {
         position TEXT NOT NULL,
         rating INTEGER NOT NULL CHECK (rating BETWEEN 60 AND 99),
         rarity TEXT NOT NULL DEFAULT 'bronze',
+        card_design_id INTEGER REFERENCES card_designs(id) ON DELETE SET NULL,
         image_url TEXT,
         pac INTEGER NOT NULL DEFAULT 0,
         sho INTEGER NOT NULL DEFAULT 0,
@@ -106,10 +107,10 @@ if (playerForeignKeys.some(key => key.table === "consents")) {
         FOREIGN KEY (discord_user_id) REFERENCES users(user_id) ON DELETE CASCADE
       );
       INSERT INTO players_new
-        (id, discord_user_id, name, club, position, rating, rarity, image_url,
+        (id, discord_user_id, name, club, position, rating, rarity, card_design_id, image_url,
          pac, sho, pas, dri, def, phy, active, created_at)
       SELECT
-        id, discord_user_id, name, club, position, rating, rarity, image_url,
+        id, discord_user_id, name, club, position, rating, rarity, card_design_id, image_url,
         pac, sho, pas, dri, def, phy, active, created_at
       FROM players;
       DROP TABLE players;
