@@ -52,6 +52,12 @@ db.exec(`
     FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS card_templates (
+    rarity TEXT PRIMARY KEY,
+    image_url TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_cards_owner ON cards(owner_id);
   CREATE INDEX IF NOT EXISTS idx_players_active ON players(active);
 `);
@@ -72,6 +78,9 @@ const statements = {
   useFreePack: db.prepare("UPDATE users SET free_packs = free_packs - 1 WHERE user_id = ? AND free_packs > 0"),
   consent: db.prepare("INSERT INTO consents (user_id, display_name, consented_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name, consented_at = excluded.consented_at"),
   getConsent: db.prepare("SELECT * FROM consents WHERE user_id = ?"),
+  removeConsent: db.prepare("DELETE FROM consents WHERE user_id = ?"),
+  setCardTemplate: db.prepare("INSERT INTO card_templates (rarity, image_url, updated_at) VALUES (?, ?, ?) ON CONFLICT(rarity) DO UPDATE SET image_url = excluded.image_url, updated_at = excluded.updated_at"),
+  getCardTemplate: db.prepare("SELECT image_url FROM card_templates WHERE rarity = ?"),
   addPlayer: db.prepare("INSERT INTO players (discord_user_id, name, club, position, rating, rarity, image_url, pac, sho, pas, dri, def, phy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
   getPlayer: db.prepare("SELECT * FROM players WHERE id = ? AND active = 1"),
   updatePlayer: db.prepare("UPDATE players SET rating = COALESCE(?, rating), rarity = COALESCE(?, rarity), club = COALESCE(?, club), position = COALESCE(?, position), pac = COALESCE(?, pac), sho = COALESCE(?, sho), pas = COALESCE(?, pas), dri = COALESCE(?, dri), def = COALESCE(?, def), phy = COALESCE(?, phy) WHERE id = ? AND active = 1"),
