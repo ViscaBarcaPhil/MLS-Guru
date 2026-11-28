@@ -190,18 +190,6 @@ client.on(Events.InteractionCreate, async interaction => {
   const now = Math.floor(Date.now() / 1000);
   try {
     const command = interaction.commandName;
-    if (command === "consent") {
-      statements.consent.run(interaction.user.id, interaction.user.globalName || interaction.user.username, now);
-      return interaction.reply({ content: "✅ You're opted in! An MLS Guru admin can now add your player card. Use /withdraw any time to remove it.", ephemeral: true });
-    }
-    if (command === "withdraw") {
-      const hadConsent = statements.getConsent.get(interaction.user.id);
-      if (!hadConsent) return interaction.reply({ content: "You haven't opted in to MLS Guru cards.", ephemeral: true });
-      const player = statements.players.all().find(p => p.discord_user_id === interaction.user.id);
-      if (player) statements.removePlayer.run(player.id);
-      statements.removeConsent.run(interaction.user.id);
-      return interaction.reply({ content: "Your consent has been withdrawn. Your player card and every copy in collections have been removed.", ephemeral: true });
-    }
     if (command === "daily") {
       const result = transactions.claimDaily(interaction.user.id, now);
       if (!result.ok) return interaction.reply({ content: `⏳ You already claimed today's reward. Come back in **${formatTime(result.remaining)}**.`, ephemeral: true });
@@ -255,7 +243,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const embed = new EmbedBuilder().setColor(0x171c2e).setTitle("🏆 MLS GURU COLLECTORS").setDescription(lines.join("\n"));
       return interaction.reply({ embeds: [embed] });
     }
-    if (["addcoins", "addplayer", "editplayer", "removeplayer", "removeconsent", "setcardtemplate"].includes(command) && !isAdmin(interaction)) return adminDenied(interaction);
+    if (["addcoins", "addplayer", "editplayer", "removeplayer", "setcardtemplate"].includes(command) && !isAdmin(interaction)) return adminDenied(interaction);
 
     if (command === "addcoins") {
       const target = interaction.options.getUser("user", true);
@@ -267,8 +255,6 @@ client.on(Events.InteractionCreate, async interaction => {
     }
     if (command === "addplayer") {
       const member = interaction.options.getUser("user", true);
-      const consent = statements.getConsent.get(member.id);
-      if (!consent) return interaction.reply({ content: "That member has not opted in. They must use /consent first.", ephemeral: true });
       const existing = statements.players.all().find(p => p.discord_user_id === member.id);
       if (existing) return interaction.reply({ content: `That member already has a player card (ID #${existing.id}). Use /editplayer.`, ephemeral: true });
       const name = interaction.options.getString("name", true);
@@ -311,12 +297,6 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!image.contentType?.startsWith("image/")) return interaction.reply({ content: "Please upload a PNG, JPG, or WEBP image.", ephemeral: true });
       statements.setCardTemplate.run(rarity, image.url, now);
       return interaction.reply({ content: `✅ Custom card template saved for **${rarity === "all" ? "all rarities" : rarity}**. New packs will use it.`, ephemeral: true });
-    }
-    if (command === "removeconsent") {
-      const member = interaction.options.getUser("user", true);
-      if (!statements.getConsent.get(member.id)) return interaction.reply({ content: "That member has no active consent record.", ephemeral: true });
-      statements.removeConsent.run(member.id);
-      return interaction.reply({ content: `🗑️ Revoked <@${member.id}>'s consent and deleted their player card and all collection copies.`, ephemeral: true });
     }
     if (command === "removeplayer") {
       const id = interaction.options.getInteger("player_id", true);
