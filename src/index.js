@@ -4,7 +4,7 @@ const {
 } = require("discord.js");
 const { createCanvas, loadImage } = require("@napi-rs/canvas");
 const GIFEncoder = require("gifencoder");
-const { statements, ensureUser, transactions } = require("./db");
+const { db, statements, ensureUser, transactions } = require("./db");
 
 const { DISCORD_TOKEN, ADMIN_USER_IDS = "" } = process.env;
 if (!DISCORD_TOKEN) throw new Error("Missing DISCORD_TOKEN in .env");
@@ -61,6 +61,26 @@ function drawCover(ctx, image, x, y, w, h) {
 async function renderPlayerCard(player, cardId, packType) {
   const W = 900, H = 1300;
   const canvas = createCanvas(W, H), ctx = canvas.getContext("2d");
+  const custom = db.prepare("SELECT image_url FROM card_templates WHERE rarity IN (?, 'all') ORDER BY CASE WHEN rarity = ? THEN 0 ELSE 1 END LIMIT 1").get(player.rarity, player.rarity);
+  if (custom?.image_url) {
+    try {
+      const response = await fetch(custom.image_url);
+      if (!response.ok) throw new Error("Template download failed");
+      const template = await loadImage(Buffer.from(await response.arrayBuffer()));
+      drawCover(ctx, template, 0, 0, W, H);
+      const photo = await loadPlayerPhoto(player);
+      if (photo) drawCover(ctx, photo, 300, 175, 500, 570);
+      ctx.textAlign = "left"; ctx.shadowColor = "#000"; ctx.shadowBlur = 8; ctx.fillStyle = "#fff";
+      ctx.font = "bold 100px Arial"; ctx.fillText(String(player.rating), 92, 245);
+      ctx.font = "bold 34px Arial"; ctx.fillText(String(player.position).toUpperCase(), 100, 292);
+      ctx.font = "bold 58px Arial"; ctx.fillText(String(player.name).toUpperCase().slice(0, 18), 95, 835);
+      ctx.font = "bold 30px Arial"; ctx.fillText(String(player.club).toUpperCase().slice(0, 28), 100, 880);
+      const stats = [["PAC", player.pac ?? 0], ["SHO", player.sho ?? 0], ["PAS", player.pas ?? 0], ["DRI", player.dri ?? 0], ["DEF", player.def ?? 0], ["PHY", player.phy ?? 0]];
+      stats.forEach((item, i) => { const px = 220 + (i % 3) * 230, py = 1010 + Math.floor(i / 3) * 115; ctx.textAlign = "center"; ctx.font = "bold 50px Arial"; ctx.fillText(String(item[1]), px, py); ctx.font = "bold 23px Arial"; ctx.fillText(item[0], px, py + 34); });
+      ctx.shadowBlur = 0;
+      return canvas.toBuffer("image/png");
+    } catch (error) { console.error("Custom card template error:", error.message); }
+  }
   const themes = {
     bronze: ["#4b291b", "#a96a40", "#f2c18b"],
     silver: ["#35414e", "#9aaab9", "#f1f5fa"],
@@ -179,8 +199,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!hadConsent) return interaction.reply({ content: "You haven't opted in to MLS Guru cards.", ephemeral: true });
       const player = statements.players.all().find(p => p.discord_user_id === interaction.user.id);
       if (player) statements.removePlayer.run(player.id);
-      const removeConsent = require("./db").db.prepare("DELETE FROM consents WHERE user_id = ?");
-      removeConsent.run(interaction.user.id);
+      statements.removeConsent.run(interaction.user.id);
       return interaction.reply({ content: "Your consent has been withdrawn. Your player card and every copy in collections have been removed.", ephemeral: true });
     }
     if (command === "daily") {
@@ -236,7 +255,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const embed = new EmbedBuilder().setColor(0x171c2e).setTitle("🏆 MLS GURU COLLECTORS").setDescription(lines.join("\n"));
       return interaction.reply({ embeds: [embed] });
     }
-    if (["addcoins", "addplayer", "editplayer", "removeplayer"].includes(command) && !isAdmin(interaction)) return adminDenied(interaction);
+    if (["addcoins", "addplayer", "editplayer", "removeplayer", "removeconsent", "setcardtemplate"].includes(command) && !isAdmin(interaction)) return adminDenied(interaction);
 
     if (command === "addcoins") {
       const target = interaction.options.getUser("user", true);
@@ -285,6 +304,19 @@ client.on(Events.InteractionCreate, async interaction => {
         id
       );
       return interaction.reply(result.changes ? `✅ Updated player **#${id}**.` : "No changes were made.");
+    }
+    if (command === "setcardtemplate") {
+      const rarity = interaction.options.getString("rarity", true);
+      const image = interaction.options.getAttachment("image", true);
+      if (!image.contentType?.startsWith("image/")) return interaction.reply({ content: "Please upload a PNG, JPG, or WEBP image.", ephemeral: true });
+      statements.setCardTemplate.run(rarity, image.url, now);
+      return interaction.reply({ content: `✅ Custom card template saved for **${rarity === "all" ? "all rarities" : rarity}**. New packs will use it.`, ephemeral: true });
+    }
+    if (command === "removeconsent") {
+      const member = interaction.options.getUser("user", true);
+      if (!statements.getConsent.get(member.id)) return interaction.reply({ content: "That member has no active consent record.", ephemeral: true });
+      statements.removeConsent.run(member.id);
+      return interaction.reply({ content: `🗑️ Revoked <@${member.id}>'s consent and deleted their player card and all collection copies.`, ephemeral: true });
     }
     if (command === "removeplayer") {
       const id = interaction.options.getInteger("player_id", true);
