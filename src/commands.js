@@ -28,8 +28,6 @@ const editPlayer = addStats(new SlashCommandBuilder().setName("editplayer").setD
   .addStringOption(o => o.setName("club").setDescription("New club").setMaxLength(40))
   .addStringOption(o => o.setName("position").setDescription("New position").setMaxLength(20)));
 const commands = [
-  new SlashCommandBuilder().setName("consent").setDescription("Opt in to having your own MLS Guru player card."),
-  new SlashCommandBuilder().setName("withdraw").setDescription("Withdraw consent and remove your player card and copies."),
   new SlashCommandBuilder().setName("daily").setDescription("Claim 200 coins and one free Normal pack credit."),
   new SlashCommandBuilder().setName("work").setDescription("Earn 50–150 coins (1-hour cooldown)."),
   new SlashCommandBuilder().setName("pack").setDescription("Open an MLS player pack.")
@@ -51,8 +49,6 @@ const commands = [
   new SlashCommandBuilder().setName("setcardtemplate").setDescription("Admin: upload a custom card background/template.")
     .addStringOption(o => o.setName("rarity").setDescription("Which card rarity uses this template").setRequired(true).addChoices(...rarityChoices, { name: "All rarities", value: "all" }))
     .addAttachmentOption(o => o.setName("image").setDescription("Upload a blank card template image").setRequired(true)),
-  new SlashCommandBuilder().setName("removeconsent").setDescription("Admin: revoke consent and delete a member's card and copies.")
-    .addUserOption(o => o.setName("user").setDescription("Member whose consent should be removed").setRequired(true)),
   new SlashCommandBuilder().setName("removeplayer").setDescription("Admin: remove a player and all copies of their card.")
     .addIntegerOption(o => o.setName("player_id").setDescription("Player ID").setRequired(true).setMinValue(1))
 ].map(command => command.toJSON());
